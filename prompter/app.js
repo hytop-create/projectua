@@ -16,13 +16,18 @@
     get(k, d) { try { const v = localStorage.getItem('ap.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('ap.' + k, JSON.stringify(v)); } catch (e) {} }
   };
-  const settings = Object.assign({ lang: 'uk-UA', voiceURI: '', rate: 1.0, volume: 1, sens: 'medium', wait: 1, detail: 'short', engine: 'native' }, store.get('settings', {}));
+  const settings = Object.assign({ lang: 'uk-UA', voiceURI: '', rate: 1.0, volume: 1, sens: 'medium', wait: 1, detail: 'short', engine: 'native', azureKey: '', azureRegion: 'westeurope', azureVoice: 'uk-UA-PolinaNeural' }, store.get('settings', {}));
   let scripts = store.get('scripts', []);
   let current = null; // {id, title, text, analysis}
 
   /* ---------- speech output ---------- */
   const speaker = new Speaker();
-  const applySpeakerSettings = () => Object.assign(speaker.settings, { voiceURI: settings.voiceURI, rate: settings.rate, volume: settings.volume, engine: settings.engine, lang: settings.lang });
+  const applySpeakerSettings = () => {
+    Object.assign(speaker.settings, { voiceURI: settings.voiceURI, rate: settings.rate, volume: settings.volume, engine: settings.engine, lang: settings.lang,
+      azureKey: settings.azureKey, azureRegion: settings.azureRegion, azureVoice: settings.azureVoice });
+    const box = document.getElementById('azureBox');
+    if (box) box.classList.toggle('hidden', settings.engine !== 'azure');
+  };
   applySpeakerSettings();
 
   /* ---------- environment checks ---------- */
@@ -83,6 +88,25 @@
     bind('sWait', 'wait', 'oWait', v => v + ' с', true);
     bind('sDetail', 'detail');
     bind('sEngine', 'engine');
+    bind('sAzVoice', 'azureVoice');
+    bind('sAzKey', 'azureKey');
+    bind('sAzRegion', 'azureRegion');
+    applySpeakerSettings();
+  }
+
+  async function testAzure() {
+    speaker.unlock();
+    const out = $('azureOut');
+    if (!settings.azureKey || !settings.azureRegion) { out.textContent = 'Вставте ключ і регіон з порталу Azure.'; out.className = 'hint bad'; return; }
+    out.textContent = 'Звертаюся до Azure…'; out.className = 'hint';
+    try {
+      const t0 = Date.now();
+      await speaker._azureFetch('Далі: розкажіть, чому регулярне харчування важливе для літніх людей.');
+      out.textContent = 'Працює ✓ (відповідь за ' + ((Date.now() - t0) / 1000).toFixed(1) + ' с). Слухайте в навушниках.'; out.className = 'hint ok';
+      speaker.speak('Далі: розкажіть, чому регулярне харчування важливе для літніх людей.');
+    } catch (e) {
+      out.textContent = e.message + '. Перевірте KEY 1 і регіон (наприклад westeurope) у розділі «Keys and Endpoint».'; out.className = 'hint bad';
+    }
   }
 
   /* ---------- scripts ---------- */
@@ -295,7 +319,9 @@
     const v = speaker.pickVoice();
     const mic = !recognizer ? (NO_MIC ? 'тест' : 'вимкнено') : recognizer.running ? 'слухає' : recognizer.suspended ? 'пауза' : recognizer.want ? 'перезапуск…' : 'зупинено';
     $('diag').textContent = '🎙 ' + mic + (recognizer && recognizer.lastError ? ' (' + recognizer.lastError + ')' : '') +
-      ' · тиша ' + (silence / 1000).toFixed(1) + ' с · голос: ' + (v ? v.name : 'не український!');
+      ' · тиша ' + (silence / 1000).toFixed(1) + ' с · голос: ' +
+      (settings.engine === 'azure' ? 'Azure ' + (settings.azureVoice.includes('Ostap') ? 'Остап' : 'Поліна') + (speaker.lastError ? ' ✗ ' + speaker.lastError + ' → iPhone' : '')
+        : (v ? v.name : 'не український!'));
   }
 
   function tick() {
@@ -339,7 +365,10 @@
     Object.assign(S, { running: true, paused: false, committed: '', sessions: {}, ignored: new Set(), history: [], waitingAfterPrompt: false, tokensAtPrompt: 0, detailGiven: false, finishedSaid: false, lastSpeechAt: Date.now(), ignoreUntil: 0, speaking: false, startedAt: Date.now() });
     $('setup').classList.add('hidden'); $('summary').classList.add('hidden'); $('rec').classList.remove('hidden');
     $('heard').textContent = ''; $('lastPrompt').textContent = ''; $('recError').classList.add('hidden');
-    if (speaker.voices.length && !speaker.ukrainianVoices().length) {
+    // Azure: download all point prompts now, so hints play instantly
+    const detailed = settings.detail === 'detailed';
+    speaker.prefetch(S.secs.map(s => ttsText(promptText(s, 'next', detailed))).concat([ttsText('Усі пункти розкрито. Можна завершувати.')]));
+    if (settings.engine === 'native' && speaker.voices.length && !speaker.ukrainianVoices().length) {
       $('recError').textContent = 'На телефоні немає українського голосу — підказки читатиме іншомовний голос з акцентом. Завантажте «Леся»: Параметри → Доступність → Вміст мовлення → Голоси → Українська.';
       $('recError').classList.remove('hidden');
     }
@@ -442,6 +471,7 @@
       current = null; $('title').value = ''; $('script').value = ''; renderSections(); renderSaved();
     };
     $('testVoice').onclick = testVoice;
+    $('testAzure').onclick = testAzure;
     $('testMic').onclick = testMic;
     $('startBtn').onclick = startSession;
     $('pauseBtn').onclick = pauseSession;

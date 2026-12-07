@@ -137,7 +137,7 @@
     constructor() {
       this.synth = root.speechSynthesis || null;
       this.voices = [];
-      this.settings = { voiceURI: '', rate: 1.0, volume: 1.0, engine: 'native', lang: 'uk-UA' };
+      this.settings = { voiceURI: '', rate: 1.0, volume: 1.0, engine: 'native', lang: 'uk-UA', azureKey: '', azureRegion: 'westeurope', azureVoice: 'uk-UA-PolinaNeural' };
       this.speaking = false;
       this.audio = null;
       this._loadVoices();
@@ -174,9 +174,74 @@
       if (this.audio) try { this.audio.pause(); } catch (e) {}
       this.speaking = false;
     }
+    /* ---- Microsoft Azure neural voices (uk-UA-PolinaNeural / uk-UA-OstapNeural).
+     * Called directly from the phone (Azure allows CORS). The key is typed by the user
+     * and kept only in this browser's localStorage. */
+    _azureSSML(text) {
+      const esc = String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const pct = Math.round((this.settings.rate - 1) * 100);
+      return '<speak version="1.0" xml:lang="uk-UA"><voice name="' + this.settings.azureVoice + '">' +
+        '<prosody rate="' + (pct >= 0 ? '+' : '') + pct + '%">' + esc + '</prosody></voice></speak>';
+    }
+    _azureKey(text) { return [this.settings.azureVoice, this.settings.rate, text].join('|'); }
+    async _azureFetch(text) {
+      this.cache = this.cache || new Map();
+      const k = this._azureKey(text);
+      if (this.cache.has(k)) return this.cache.get(k);
+      const s = this.settings;
+      if (!s.azureKey || !s.azureRegion) throw new Error('Не вказано ключ або регіон Azure');
+      const region = s.azureRegion.toLowerCase().replace(/[^a-z0-9]/g, ''); // "West Europe" -> "westeurope"
+      const p = fetch('https://' + region + '.tts.speech.microsoft.com/cognitiveservices/v1', {
+        method: 'POST',
+        headers: {
+          'Ocp-Apim-Subscription-Key': s.azureKey.trim(),
+          'Content-Type': 'application/ssml+xml',
+          'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3'
+        },
+        body: this._azureSSML(text)
+      }).then(async res => {
+        if (!res.ok) {
+          const why = res.status === 401 ? 'неправильний ключ або регіон' : res.status === 429 ? 'перевищено ліміт запитів' : 'код ' + res.status;
+          throw new Error('Azure: ' + why);
+        }
+        return URL.createObjectURL(await res.blob());
+      });
+      this.cache.set(k, p);
+      p.catch(() => this.cache.delete(k));
+      return p;
+    }
+    // Download prompts in advance so a hint starts instantly after a pause.
+    prefetch(texts) {
+      if (this.settings.engine !== 'azure') return;
+      texts.forEach(t => { if (t) this._azureFetch(t).catch(() => {}); });
+    }
+    async _speakAzure(text) {
+      const url = await this._azureFetch(text);
+      if (!this.audio) { this.audio = new Audio(); this.audio.playsInline = true; }
+      const a = this.audio;
+      a.src = url; a.volume = this.settings.volume;
+      this.speaking = true;
+      await new Promise((resolve) => {
+        const t = setTimeout(fin, 20000);
+        function fin() { clearTimeout(t); a.onended = a.onerror = null; resolve(); }
+        a.onended = fin; a.onerror = fin;
+        const p = a.play(); if (p && p.catch) p.catch(fin);
+      });
+      this.speaking = false;
+      return { ok: true };
+    }
+
     speak(text) {
       this.cancel();
+      this.lastError = null;
       if (!text) return Promise.resolve();
+      if (this.settings.engine === 'azure') {
+        return this._speakAzure(text).catch(err => {
+          this.lastError = err.message;
+          console.warn('Azure failed, falling back to native voice', err);
+          return this._speakNative(text);
+        });
+      }
       if (this.settings.engine === 'elevenlabs') {
         return this._speakEleven(text).catch(err => {
           console.warn('ElevenLabs failed, falling back to native voice', err);
