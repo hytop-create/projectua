@@ -240,7 +240,7 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
   .card{flex-basis:min(44vw,560px);padding:30px 28px}
   .steps{grid-template-columns:repeat(5,1fr)}
   .stp{grid-template-columns:1fr;gap:26px;padding:22px}
-  .rules{grid-template-columns:repeat(3,1fr)}
+  .rules{grid-template-columns:repeat(2,1fr)}
   .about2{max-width:900px}
   .contact .wrap{display:block}
 }
@@ -292,7 +292,7 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
 <!-- NUMBERS -->
 <section class="wrap" id="numbers">
   <div class="shead">
-    <h2><span class="ln"><span>Цифри,</span></span><span class="ln"><span class="g">а не обіцянки</span></span></h2>
+    <h2><span class="ln"><span>Цифри</span></span><span class="ln"><span class="g">з моїх кейсів</span></span></h2>
   </div>
   <div class="nums">
     <div class="num hl fade"><div class="v"><span data-count="2" data-pre="1–">0</span><span class="r"> дні</span></div><p>замість місяця на внесення даних у CRM</p></div>
@@ -306,7 +306,7 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
 <section id="cases">
   <div class="wrap">
     <div class="shead cases-head">
-      <h2><span class="ln"><span>4 кейси</span></span><span class="ln"><span class="g">з результатом</span></span></h2>
+      <h2><span class="ln"><span>4 кейси</span></span><span class="ln"><span class="g">з найкращим</span></span><span class="ln"><span class="g">результатом</span></span></h2>
       <div class="arrows"><button id="prev" aria-label="Назад">←</button><button id="next" aria-label="Далі">→</button></div>
     </div>
   </div>
@@ -326,7 +326,6 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
         <li>AI читає таблицю і знаходить потрібну картку в CRM</li>
         <li>Спершу перевіряю на одному записі, потім вношу все</li>
         <li>Заповнюються лише порожні поля: нічого не перезаписується</li>
-        <li>Новий запис проходить таск-трекер, диск, таблицю і CRM за одну сесію</li>
       </ol></div></div>
       <div class="tags"><span>Claude Code</span><span>Python</span><span>Google Sheets</span><span>Google Drive</span></div>
     </article>
@@ -334,25 +333,26 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
     <article class="card c-graph">
       <span class="ghost">02</span>
       <div class="top"><span>02 / Telegram</span><span class="st"><span class="dot"></span>Працює</span></div>
-      <div class="res"><span class="from">гортати 160+ чатів</span><span class="to">1 зведення</span></div>
+      <div class="res"><span class="from">160+ чатів вручну</span><span class="to">1 звіт</span></div>
       <h3>Бот бачить, де клієнт <em>чекає відповіді</em></h3>
       <div class="ba">
         <div><b>Було</b><span>160+ чатів з клієнтами. Запити тонули і губились.</span></div>
-        <div><b>Зробила</b><span>Кожні 30 хв бот пише команді: хто чекає, скільки і що просить.</span></div>
+        <div><b>Зробила</b><span>Кожні 1,5 години бот надсилає команді звіт: хто з клієнтів чекає відповіді, скільки і що просить. Частоту звітів налаштовуєте самі.</span></div>
       </div>
       <button class="more"><i>+</i>Як це працює</button>
       <div class="det"><div><ol>
         <li>Бот тільки читає: нічого не пише і не ставить «прочитано»</li>
         <li>Код відсіює чати, де все гаразд, AI читає решту</li>
-        <li>AI вирішує, чий хід, і пише суть запиту одним реченням</li>
+        <li>AI визначає, від кого чекають відповіді. Якщо від менеджера — коротко пише суть запиту і підсвічує, що відповідь за ним</li>
         <li>Паролі й коди ховаються ще до того, як текст потрапить в AI</li>
+        <li>Запити губляться значно рідше. Бот — підстраховка, а не заміна уважності команди</li>
       </ol></div></div>
       <div class="tags"><span>Telegram</span><span>Claude</span><span>Python</span><span>GitHub Actions</span></div>
     </article>
 
     <article class="card c-light">
       <span class="ghost">03</span>
-      <div class="top"><span>03 / AI-співробітник</span><span class="st"><span class="dot"></span>Працює</span></div>
+      <div class="top"><span>03 / AI-співробітник</span><span class="st"><span class="dot"></span>Бета</span></div>
       <div class="res"><span class="from">~1 година</span><span class="to">2,5 хв</span></div>
       <h3>AI-співробітник у Telegram, який <em>виконує операційні задачі</em></h3>
       <div class="ba">
@@ -372,21 +372,21 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
 
     <article class="card c-dark">
       <span class="ghost">04</span>
-      <div class="top"><span>04 / Відео</span><span class="st"><span class="dot"></span>Бета</span></div>
-      <div class="res"><span class="from">години монтажу</span><span class="to">автомонтаж</span></div>
+      <div class="top"><span>04 / Монтаж і дизайн</span><span class="st"><span class="dot"></span>Бета</span></div>
+      <div class="res"><span class="from">години пошуку кадрів</span><span class="to">автомонтаж</span></div>
       <h3>Одна нейромережа <em>дивиться</em>, інша <em>монтує</em></h3>
       <div class="ba">
-        <div><b>Було</b><span>Години на перегляд сирих кліпів і монтаж під референс.</span></div>
-        <div><b>Зробила</b><span>Gemini переглядає відео й пише розбір, Claude монтує за ним.</span></div>
+        <div><b>Було</b><span>Години пошуку потрібного фрагмента і монтаж під референс.</span></div>
+        <div><b>Зробила</b><span>Матеріали завантажуються на Google Диск. Gemini переглядає їх і відбирає найкращі кадри, Claude монтує.</span></div>
       </div>
       <button class="more"><i>+</i>Як це працює</button>
       <div class="det"><div><ol>
-        <li>Покадровий розбір референсу: план, рух, переходи, текст</li>
-        <li>Журнал сирого відео: що розмите, де найкращі моменти</li>
-        <li>Колір підганяється під референс за вимірами, а не на око</li>
-        <li>Правки запам'ятовуються на наступний монтаж</li>
+        <li>Gemini дивиться й слухає відео: відбирає якісні кадри, без тремтіння камери й розмиття</li>
+        <li>Зчитує надані референси, і разом з Claude підганяє під них монтаж і дизайн</li>
+        <li>Може підібрати саунд-дизайн</li>
+        <li>Claude збирає відео за цим відбором</li>
       </ol></div></div>
-      <div class="tags"><span>Gemini</span><span>Claude</span><span>FFmpeg</span></div>
+      <div class="tags"><span>Gemini</span><span>Claude</span><span>Google Drive</span><span>FFmpeg</span></div>
     </article>
 
   </div>
@@ -400,7 +400,7 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
 <section class="wrap" id="approach">
   <div class="shead">
     <h2><span class="ln"><span>Платите</span></span><span class="ln"><span class="g">за результат</span></span></h2>
-    <p class="side fade">Не за години і не за «спробу».</p>
+    <p class="side fade">Основну суму — тоді, коли система працює.</p>
   </div>
   <div class="steps">
     <div class="stp fade"><span class="n">01</span><div><h4>Розбір 30 хв</h4><p>Короткий і безкоштовний. Показуєте процес, я кажу, що можна автоматизувати.</p></div></div>
@@ -409,10 +409,8 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
     <div class="stp pay fade"><span class="n">04</span><div><h4>Решта — коли працює</h4><p>Оплачуєте, коли система справно закриває вашу задачу.</p></div></div>
     <div class="stp fade"><span class="n">05</span><div><h4>Передача або супровід</h4><p>Передаю систему вашій команді або веду її за щомісячну оплату.</p></div></div>
   </div>
-  <div class="note fade">Зараз я набираю кейси, тому працюю на таких умовах.</div>
   <div class="rules">
-    <div class="fade"><b>AI розуміє, код записує</b>У вашу базу пише перевірена програма.</div>
-    <div class="fade"><b>Мінімум ризиків</b>Спершу тестую на ваших даних, потім запускаю.</div>
+    <div class="fade"><b>Мінімум ризиків</b>Спершу тестую, потім запускаю.</div>
     <div class="fade"><b>Лише потрібні доступи</b>Система бачить тільки те, що потрібно для задачі.</div>
   </div>
 </section>
@@ -430,7 +428,7 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
   <div class="wrap about2">
         <div class="fade">
       <p>Налаштовую AI-автоматизації для бізнесу. Пів року в сфері, 25+ налаштованих автоматизацій.</p>
-      <p>Не продаю курси. Будую систему під ваш процес і відповідаю за результат.</p>
+      <p>Будую систему під ваш процес і відповідаю за результат.</p>
       <p class="small">Telegram · CRM · Google Таблиці й Диск · звіти · боти · відео</p>
     </div>
   </div>
@@ -552,10 +550,9 @@ body::after{content:"";position:fixed;inset:-50%;z-index:90;pointer-events:none;
     {h:'Що я роблю',t:['Telegram-боти','CRM без ручного вводу','Звіти за хвилини','Автомонтаж відео']},
     {q:['Рутина —','це процес,','який ще не','<span class="r">автоматизували</span>']},
     {h:'Досвід',t:['Пів року в AI-автоматизації','25+ налаштованих систем','150+ клієнтів у базі']},
-    {q:['Не продаю','<span class="r">курси</span>']},
     {h:'Інструменти',t:['Claude Code','Gemini','Python','Google Таблиці']},
     {q:['Платите','за <span class="r">результат</span>']},
-    {h:'Принципи',t:['AI розуміє, код записує','Мінімум ризиків','Лише потрібні доступи']},
+    {h:'Принципи',t:['Мінімум ризиків','Лише потрібні доступи']},
     {h:'Контакт',t:['Розбір процесу 30 хв безкоштовно'],link:'Написати в Telegram →'},
   ];
   const stage=document.getElementById('stage'),track=document.getElementById('track'),me=document.getElementById('me');
