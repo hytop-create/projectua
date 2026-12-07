@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тести трекера</title>
+<style>body{font:14px/1.4 ui-monospace,Menlo,monospace;background:#0b0d10;color:#ddd;padding:12px}.p{color:#3ccf8e}.f{color:#ff6b6b}pre{white-space:pre-wrap}</style>
+</head><body>
+<h3>Тести аналізу сценарію і відстеження позиції</h3>
+<pre id="out"></pre>
+<script src="tracker.js"></script>
+<script>
+const C = window.PrompterCore;
+const out = document.getElementById('out');
+let pass = 0, fail = 0;
+function check(name, cond, info) {
+  if (cond) pass++; else fail++;
+  out.innerHTML += '<span class="' + (cond ? 'p">PASS' : 'f">FAIL') + '</span> ' + name + (info ? '  — ' + info : '') + '\n';
+}
+const PAUSE = 2600, STUCK = 4000;
+
+const SCRIPT = `Харчування в будинку для літніх людей
+
+Вітаю! Мене звати Олена Коваль, я дієтолог. Сьогодні поговоримо про те, як ми організовуємо харчування наших мешканців.
+
+Чому харчування таке важливе для літніх людей? З віком обмін речовин сповільнюється, апетит знижується, а ризик зневоднення зростає. Регулярне збалансоване харчування підтримує імунітет, силу м'язів і ясність мислення.
+
+Кожен мешканець має індивідуальні потреби. Хтось має діабет, хтось потребує м'якої їжі через проблеми з жуванням, у когось алергія. Тому ми складаємо персональне меню разом з лікарем.
+
+Ми годуємо мешканців п'ять разів на день: сніданок о 8:00, другий сніданок, обід о 13:00, полуденок і вечеря. Між прийомами їжі завжди доступна вода та чай.
+
+Отже, правильне харчування — це турбота, яку відчувають щодня. Якщо у вас є питання, запишіться на консультацію.`;
+
+function run(analysis, phrases) {
+  const t = new C.Tracker(analysis); let said = '';
+  for (const p of phrases) { said += ' ' + p; t.update(said); }
+  return t;
+}
+
+// 1. analysis
+const a = C.analyzeScript(SCRIPT, '');
+check('title detected', a.title === 'Харчування в будинку для літніх людей', a.title);
+check('5 sections', a.sections.length === 5, a.sections.length);
+check('intro / outro roles', a.sections[0].role === 'intro' && a.sections[4].role === 'outro');
+check('numbers preserved in detail', /8:00|8/.test(a.sections[3].detail) && /13/.test(a.sections[3].detail), a.sections[3].detail);
+check('prompts are short (≤ 14 words)', a.sections.every(s => s.prompt.split(/\s+/).length <= 14), a.sections.map(s => s.prompt).join(' | '));
+check('no junk keywords', a.sections.every(s => s.keywords.every(k => !['хто', '00', 'яку', 'зва'].includes(k.stem))), a.sections.map(s => s.keywords.slice(0, 5).map(k => k.stem).join(',')).join(' / '));
+
+// 2. paraphrased, in order
+let t = run(a, [
+  'Привіт усім, я Олена, працюю дієтологом і розкажу, як у нас влаштоване харчування для мешканців',
+  'Коли людина старіє, метаболізм уповільнюється, апетиту менше і можна легко зневоднитися',
+  'тому регулярна їжа дає силу мʼязам і підтримує імунітет'
+]);
+check('paraphrase: speaker is on point 2', t.active === 1, 'active=' + (t.active + 1));
+let d = t.decide(5000, PAUSE, STUCK);
+check('paraphrase: after the pause, intro + point 2 counted as covered', t.done[0] && t.done[1], t.done.join());
+check('paraphrase: next prompt is point 3', d && d.kind === 'next' && d.index === 2, JSON.stringify(d));
+
+// guard: one short sentence on point 2 must not trigger "next" at an ordinary pause
+t = run(a, ['Привіт, я Олена, дієтолог, розкажу про харчування мешканців', 'з віком апетит знижується']);
+d = t.decide(4000, PAUSE, STUCK);
+check('guard: no premature move after a short remark', d === null, JSON.stringify(d) + ' active=' + (t.active + 1));
+check('prompt text', C.promptText(a.sections[2], 'next', false).startsWith('Далі:'), C.promptText(a.sections[2], 'next', false));
+
+// 3. no prompt while still speaking / short pause
+check('no prompt during short pause', t.decide(800, PAUSE, STUCK) === null);
+
+// 4. skipped point 3, talked about schedule -> reminder about point 3
+t = run(a, [
+  'Привіт, я Олена, дієтолог, сьогодні про харчування мешканців',
+  'з віком обмін речовин гірший, апетит падає, легко зневоднитися, тому регулярне харчування дуже важливе для імунітету',
+  'годуємо пʼять разів на день, сніданок о 8, обід о 13, ще полуденок і вечеря, а між прийомами їжі завжди є вода і чай'
+]);
+check('skip: schedule recognised as covered', t.done[3], t.done.join());
+check('skip: point 3 not covered', !t.done[2]);
+d = t.decide(5000, PAUSE, STUCK);
+check('skip: reminder about missed point 3', d && d.kind === 'missed' && d.index === 2, JSON.stringify(d));
+
+// 5. jumping ahead is detected as current position
+t = run(a, ['Привіт, я Олена, дієтолог', 'одразу скажу про графік: сніданок о 8, обід о 13, вечеря, пʼять разів на день годуємо']);
+check('premature future point detected', t.active === 3, 'active=' + (t.active + 1));
+
+// 6. talking long about the current point in own words, then pausing -> moves on
+t = run(a, ['Добрий день, я Олена Коваль, дієтолог, розповім вам про харчування']);
+t.update('Добрий день, я Олена Коваль, дієтолог, розповім вам про харчування. Знаєте, у старшому віці організм працює зовсім інакше, усе відбувається повільніше, хочеться менше їсти, і через це люди слабшають. Тому їжа має бути вчасно і повноцінна, це впливає на самопочуття, настрій та памʼять');
+d = t.decide(PAUSE + STUCK + 500, PAUSE, STUCK);
+check('own-words section finished after long pause → next', d && (d.kind === 'next' && d.index === 2), JSON.stringify(d) + ' done=' + t.done.join());
+
+// 7. numbered outline (example from the brief)
+const outline = C.analyzeScript(`1. Вступ до теми харчування.
+2. Чому харчування важливе для літніх людей.
+3. Індивідуальні потреби в харчуванні.
+4. Графік прийомів їжі.
+5. Висновок.`, 'План');
+check('outline: 5 sections', outline.sections.length === 5, outline.sections.map(s => s.topic).join(' | '));
+t = run(outline, ['Сьогодні тема — харчування, давайте почнемо', 'Для літніх людей правильне харчування важливе, бо з віком організм слабшає']);
+d = t.decide(5000, PAUSE, STUCK);
+check('outline: points 1-2 covered → point 3 next', d && d.index === 2, JSON.stringify(d) + ' done=' + t.done.join());
+
+// 8. finished
+t = run(outline, ['тема харчування', 'харчування важливе для літніх людей', 'індивідуальні потреби кожного', 'графік прийомів їжі', 'і на завершення висновок']);
+d = t.decide(9000, PAUSE, STUCK);
+check('all covered → finished', d && d.kind === 'finished', JSON.stringify(d) + ' done=' + t.done.join());
+
+// 9. long paragraph gets split
+const long = C.analyzeScript(Array(8).fill('Регулярне харчування допомагає підтримувати здоровʼя, а персонал стежить за кожним мешканцем щодня.').join(' '), 'Довгий');
+check('long paragraph split into several sections', long.sections.length >= 2, long.sections.length);
+
+out.innerHTML = '<b>' + pass + ' passed, ' + fail + ' failed</b>\n\n' + out.innerHTML;
+window.__result = { pass, fail };
+</script>
+</body></html>

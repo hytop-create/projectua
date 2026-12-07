@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-title" content="Суфлер">
+<title>Аудіо-суфлер</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ SETUP SCREEN ============ -->
+<main id="setup" class="screen">
+  <header class="top">
+    <h1>Аудіо-суфлер</h1>
+    <select id="savedScripts" aria-label="Збережені сценарії"><option value="">Мої сценарії…</option></select>
+  </header>
+
+  <div id="envWarning" class="warn hidden"></div>
+
+  <label class="field">
+    <span>Назва</span>
+    <input id="title" type="text" placeholder="Наприклад: Харчування в будинку для літніх людей">
+  </label>
+
+  <label class="field">
+    <span>Сценарій</span>
+    <textarea id="script" rows="9" placeholder="Вставте або напишіть текст сценарію українською…"></textarea>
+  </label>
+  <div class="row">
+    <label class="btn ghost small file">Завантажити .txt<input id="file" type="file" accept=".txt,.md,text/plain"></label>
+    <button id="analyzeBtn" class="btn primary">Аналізувати сценарій</button>
+  </div>
+
+  <section id="sectionsBox" class="hidden">
+    <h2>Пункти <small id="sectionsCount"></small></h2>
+    <p class="hint">Це те, що ви почуєте в навушниках. Будь-яку підказку можна відредагувати.</p>
+    <ol id="sectionsList"></ol>
+    <button id="deleteScript" class="btn ghost small danger">Видалити цей сценарій</button>
+  </section>
+
+  <section class="status">
+    <div class="stat"><span>Розпізнавання</span><b id="stRec">—</b></div>
+    <div class="stat"><span>Мікрофон</span><b id="stMic">не перевірено</b></div>
+    <div class="stat"><span>Голос</span><b id="stVoice">—</b></div>
+    <div class="row">
+      <button id="testVoice" class="btn ghost small">Перевірити голос</button>
+      <button id="testMic" class="btn ghost small">Перевірити мікрофон</button>
+    </div>
+    <p id="testOut" class="hint mono"></p>
+  </section>
+
+  <details class="settings">
+    <summary>Налаштування</summary>
+    <label class="field"><span>Мова підказок і розпізнавання</span>
+      <select id="sLang"><option value="uk-UA">Українська (uk-UA)</option></select></label>
+    <label class="field"><span>Голос</span><select id="sVoice"></select></label>
+    <label class="field"><span>Швидкість голосу <output id="oRate"></output></span>
+      <input id="sRate" type="range" min="0.6" max="1.6" step="0.05"></label>
+    <label class="field"><span>Гучність підказки <output id="oVol"></output></span>
+      <input id="sVol" type="range" min="0.1" max="1" step="0.05">
+      <small class="hint">На iPhone системний голос часто ігнорує цей повзунок — регулюйте кнопками гучності.</small></label>
+    <label class="field"><span>Чутливість до паузи</span>
+      <select id="sSens">
+        <option value="high">Висока — пауза 1 с</option>
+        <option value="medium">Середня — пауза 1,6 с</option>
+        <option value="low">Низька — пауза 2,4 с</option>
+      </select></label>
+    <label class="field"><span>Додаткове очікування перед підказкою <output id="oWait"></output></span>
+      <input id="sWait" type="range" min="0" max="5" step="0.5"></label>
+    <label class="field"><span>Детальність підказок</span>
+      <select id="sDetail">
+        <option value="short">A — Ключові пункти (коротко)</option>
+        <option value="detailed">B — Детальні підказки</option>
+      </select></label>
+    <label class="field"><span>Голосовий рушій</span>
+      <select id="sEngine">
+        <option value="native">Вбудований голос iPhone (безкоштовно)</option>
+        <option value="elevenlabs" disabled>ElevenLabs (потрібен власний сервер)</option>
+      </select>
+      <small id="elevenNote" class="hint">ElevenLabs вимкнено. Він працює, лише якщо сервер запущено з ключем ELEVENLABS_API_KEY.</small></label>
+  </details>
+
+  <div class="startbar">
+    <button id="startBtn" class="btn primary big" disabled>Старт</button>
+  </div>
+</main>
+
+<!-- ============ RECORDING SCREEN ============ -->
+<main id="rec" class="screen hidden">
+  <header class="rectop">
+    <span id="recState" class="chip">Слухаю</span>
+    <div class="rectop-btns">
+      <button id="pauseBtn" class="btn ghost small">Пауза</button>
+      <button id="stopBtn" class="btn ghost small">Стоп</button>
+    </div>
+  </header>
+
+  <div id="progress" class="progress"></div>
+
+  <div class="current">
+    <div class="num"><span id="curNum">1</span><small>/<span id="curTotal">1</span></small></div>
+    <div id="curTopic" class="topic">—</div>
+    <div id="nextTopic" class="next"></div>
+  </div>
+
+  <div id="lastPrompt" class="lastprompt"></div>
+  <div id="heard" class="heard"></div>
+  <div id="recError" class="warn hidden"></div>
+
+  <div id="devBox" class="dev hidden">
+    <input id="devInput" placeholder="Тест: введіть фразу, ніби ви її сказали">
+    <button id="devSend" class="btn ghost small">Сказати</button>
+    <button id="devSilence" class="btn ghost small">Пауза 10 с</button>
+    <pre id="devLog"></pre>
+  </div>
+
+  <div class="controls">
+    <button id="repeatBtn" class="btn">Повторити підказку</button>
+    <button id="skipBtn" class="btn">Наступний пункт</button>
+    <button id="prevBtn" class="btn">Попередня підказка</button>
+    <button id="doneBtn" class="btn primary">Я закінчив</button>
+  </div>
+</main>
+
+<!-- ============ SUMMARY ============ -->
+<main id="summary" class="screen hidden">
+  <h1>Готово</h1>
+  <p id="sumText"></p>
+  <ol id="sumList" class="sumlist"></ol>
+  <button id="backBtn" class="btn primary big">До сценарію</button>
+</main>
+
+<div id="tapResume" class="overlay hidden">
+  <button class="btn primary big">Торкніться, щоб продовжити слухати</button>
+  <p id="tapReason" class="hint"></p>
+</div>
+
+<script src="tracker.js"></script>
+<script src="speech.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
