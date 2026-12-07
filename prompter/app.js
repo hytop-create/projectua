@@ -8,7 +8,7 @@
   const NO_MIC = /[?&]nomic=1/.test(location.search);  // dev: do not start real recognition
 
   const SENS_MS = { high: 1000, medium: 1600, low: 2400 };
-  const STUCK_MS = 4000;          // extra silence while a topic looks unfinished
+  const STUCK_MS = 2500;          // extra silence while a topic looks unfinished (e.g. you stumbled)
   const AUTO_DETAIL_MS = 9000;    // short mode: if silent this long after a hint, give the detailed one
 
   /* ---------- storage ---------- */
@@ -16,7 +16,7 @@
     get(k, d) { try { const v = localStorage.getItem('ap.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('ap.' + k, JSON.stringify(v)); } catch (e) {} }
   };
-  const settings = Object.assign({ lang: 'uk-UA', voiceURI: '', rate: 1.05, volume: 1, sens: 'medium', wait: 1, detail: 'short', engine: 'native' }, store.get('settings', {}));
+  const settings = Object.assign({ lang: 'uk-UA', voiceURI: '', rate: 1.0, volume: 1, sens: 'medium', wait: 1, detail: 'short', engine: 'native' }, store.get('settings', {}));
   let scripts = store.get('scripts', []);
   let current = null; // {id, title, text, analysis}
 
@@ -209,13 +209,14 @@
     return hit / a.length >= 0.7;
   }
 
-  function onText(id, text, final) {
+  function onText(id, text, final, meaningful) {
     if (!S.running) return;
     if (text != null) {
       if (Date.now() < S.ignoreUntil || S.speaking) { S.ignored.add(id); return; }
       if (S.history.length && Date.now() - S.lastPromptAt < 6000 && isEcho(text)) { S.ignored.add(id); log('ignored echo:', text); return; }
       S.sessions[id] = text;
-      S.lastSpeechAt = Date.now();
+      // repeated transcripts and "е-е" do not reset the pause timer
+      if (meaningful !== false) S.lastSpeechAt = Date.now();
     }
     if (final) {
       if (S.sessions[id] && !S.ignored.has(id)) S.committed += ' ' + S.sessions[id];
@@ -259,15 +260,22 @@
     $('lastPrompt').textContent = '🎧 ' + text;
     log('SAY:', text);
     if (recognizer) recognizer.suspend();
-    try { await speaker.speak(text); } catch (e) { console.warn(e); }
+    // iOS needs a moment to switch the audio session from recording to playback and back;
+    // without it the prompt can be silent and the mic restart fails.
+    if (IS_IOS && recognizer) await wait(300);
+    try { await speaker.speak(ttsText(text)); } catch (e) { console.warn(e); }
+    if (IS_IOS && recognizer) await wait(450);
     S.speaking = false;
-    S.ignoreUntil = Date.now() + 500;
+    S.ignoreUntil = Date.now() + 400;
     S.lastSpeechAt = Date.now();
     if (S.running && !S.paused) {
       setState('Слухаю');
       if (recognizer) recognizer.resume();
     }
   }
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  // smoother speech: no exclamation/question intonation in the middle, no ellipsis
+  const ttsText = (t) => t.replace(/[!?]+(?=\s+\S)/g, ',').replace(/…/g, '').replace(/\s*—\s*/g, ', ').replace(/\s+/g, ' ').trim();
 
   function deliver(d, forceDetail) {
     const detailed = forceDetail || settings.detail === 'detailed';
@@ -283,10 +291,19 @@
     say(text);
   }
 
+  function renderDiag(silence) {
+    const v = speaker.pickVoice();
+    const mic = !recognizer ? (NO_MIC ? 'тест' : 'вимкнено') : recognizer.running ? 'слухає' : recognizer.suspended ? 'пауза' : recognizer.want ? 'перезапуск…' : 'зупинено';
+    $('diag').textContent = '🎙 ' + mic + (recognizer && recognizer.lastError ? ' (' + recognizer.lastError + ')' : '') +
+      ' · тиша ' + (silence / 1000).toFixed(1) + ' с · голос: ' + (v ? v.name : 'не український!');
+  }
+
   function tick() {
-    if (!S.running || S.paused || S.speaking) return;
+    if (!S.running) return;
     const now = Date.now();
     const silence = now - S.lastSpeechAt;
+    renderDiag(S.speaking ? 0 : silence);
+    if (S.paused || S.speaking) return;
     const pauseMs = SENS_MS[settings.sens] + settings.wait * 1000;
     if (S.waitingAfterPrompt) {
       // nothing said since the last hint
@@ -322,6 +339,10 @@
     Object.assign(S, { running: true, paused: false, committed: '', sessions: {}, ignored: new Set(), history: [], waitingAfterPrompt: false, tokensAtPrompt: 0, detailGiven: false, finishedSaid: false, lastSpeechAt: Date.now(), ignoreUntil: 0, speaking: false, startedAt: Date.now() });
     $('setup').classList.add('hidden'); $('summary').classList.add('hidden'); $('rec').classList.remove('hidden');
     $('heard').textContent = ''; $('lastPrompt').textContent = ''; $('recError').classList.add('hidden');
+    if (speaker.voices.length && !speaker.ukrainianVoices().length) {
+      $('recError').textContent = 'На телефоні немає українського голосу — підказки читатиме іншомовний голос з акцентом. Завантажте «Леся»: Параметри → Доступність → Вміст мовлення → Голоси → Українська.';
+      $('recError').classList.remove('hidden');
+    }
     $('pauseBtn').textContent = 'Пауза';
     $('devBox').classList.toggle('hidden', !DEV);
     setState('Слухаю');
@@ -337,7 +358,7 @@
         onError: (code, text, fatal) => {
           log('rec error', code);
           $('recError').textContent = text; $('recError').classList.remove('hidden');
-          if (fatal) setState('Помилка', 'err');
+          if (fatal) { setState('Помилка', 'err'); showTapResume(text); }
           setTimeout(() => { if (!fatal) $('recError').classList.add('hidden'); }, 6000);
         },
         onNeedGesture: () => showTapResume('iOS зупинив мікрофон. Торкніться, щоб продовжити.')

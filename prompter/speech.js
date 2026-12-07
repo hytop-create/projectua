@@ -11,12 +11,21 @@
     'not-allowed': 'Немає доступу до мікрофона або розпізнавання мовлення. iPhone: Параметри → Safari → Мікрофон → Дозволити; також увімкніть Параметри → Siri і Параметри → Загальні → Клавіатура → Диктування.',
     'service-not-allowed': 'Розпізнавання мовлення вимкнене. Увімкніть Siri та Диктування (Параметри → Загальні → Клавіатура → Увімкнути диктування) і перезавантажте сторінку.',
     'language-not-supported': 'Цей браузер не підтримує розпізнавання української (uk-UA). Перевірте, що українська додана в мови диктування.',
-    'audio-capture': 'Мікрофон недоступний. Перевірте підключення AirPods або дозвіл на мікрофон.',
+    'audio-capture': 'Мікрофон тимчасово зайнятий (iOS ще не звільнив звук після підказки). Пробую знову…',
     'network': 'Розпізнавання мовлення потребує інтернету (Apple/Google обробляють аудіо на своїх серверах).',
     'start-failed': 'Не вдалося запустити розпізнавання. Торкніться екрана, щоб продовжити.',
     'unsupported': 'Цей браузер не підтримує розпізнавання мовлення. На iPhone відкрийте сторінку в Safari (не з ярлика на головному екрані).'
   };
+  // Fatal only before the mic has ever worked. Once listening worked, iOS reports
+  // 'audio-capture' / 'not-allowed' transiently (e.g. right after a prompt plays) — we retry instead.
   const FATAL = new Set(['not-allowed', 'service-not-allowed', 'language-not-supported', 'audio-capture']);
+  const FILLERS = new Set(['е', 'ее', 'еее', 'ееее', 'е-е', 'ем', 'емм', 'ммм', 'мм', 'м', 'а', 'аа', 'ааа', 'ну', 'ой', 'хм', 'гм', 'угу', 'ага', 'ам', 'ем-м', 'еем']);
+  function wordsOf(s) { return (String(s).toLowerCase().match(/[a-zа-яіїєґ0-9'’ʼ-]+/g) || []); }
+  function newRealWords(prev, cur) {
+    const a = wordsOf(prev), b = wordsOf(cur);
+    let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;   // common prefix
+    return b.slice(i).filter(w => !FILLERS.has(w.replace(/-/g, '')) && !FILLERS.has(w)).length;
+  }
 
   class Recognizer {
     constructor(opts) {
@@ -32,7 +41,7 @@
     }
     static supported() { return !!SR; }
 
-    start() { this.want = true; this.suspended = false; this.restartFails = 0; this._startOne(); }
+    start() { this.want = true; this.suspended = false; this.restartFails = 0; this.errStreak = 0; this._startOne(); }
     stop() { this.want = false; this._kill(); this.onState('off'); }
     suspend() { this.suspended = true; this._kill(); this.onState('paused'); }
     resume() { this.suspended = false; if (this.want) this._startOne(); }
@@ -55,22 +64,33 @@
       const id = ++this.session;
       this.rec = r;
       this.lastEventAt = Date.now();
-      r.onstart = () => { this.running = true; this.restartFails = 0; this.lastEventAt = Date.now(); this.onState('listening'); };
+      this._lastTxt = '';
+      r.onstart = () => { this.running = true; this.everListened = true; this.lastError = null; this.restartFails = 0; this.lastEventAt = Date.now(); this.onState('listening'); };
       r.onresult = (e) => {
         if (this.rec !== r) return;
         this.lastEventAt = Date.now(); this.errStreak = 0;
         let txt = '';
         for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript + ' ';
         txt = txt.replace(/\s+/g, ' ').trim();
-        if (txt) { this.onActivity(); this.onText(id, txt, false); }
+        if (!txt) return;
+        // iOS keeps re-sending the same transcript during silence and turns "е-е" into words:
+        // only real new words count as speech, otherwise the pause is never detected.
+        const prev = this._lastTxt || '';
+        this._lastTxt = txt;
+        if (txt === prev) return;
+        const meaningful = newRealWords(prev, txt) > 0;
+        if (meaningful) this.onActivity();
+        this.onText(id, txt, false, meaningful);
       };
       r.onerror = (e) => {
         if (this.rec !== r) return;
         const code = e.error || 'unknown';
         if (code === 'no-speech' || code === 'aborted') return; // normal; onend restarts
         this.errStreak = (this.errStreak || 0) + 1;
-        if (FATAL.has(code)) { this.want = false; this.onError(code, ERR_TEXT[code] || code, true); }
-        else this.onError(code, ERR_TEXT[code] || ('Помилка розпізнавання: ' + code), false);
+        this.lastError = code;
+        if (FATAL.has(code) && !this.everListened) { this.want = false; this.onError(code, ERR_TEXT[code] || code, true); }
+        else if (this.errStreak >= 3) this.onError(code, ERR_TEXT[code] || ('Помилка розпізнавання: ' + code), false);
+        // first 1-2 transient errors: silent retry (onend restarts with a back-off)
       };
       r.onend = () => {
         if (this.rec !== r) return;
@@ -81,7 +101,7 @@
           this.errStreak = 0; this.suspended = true; this.onState('paused'); this.onNeedGesture();
           return;
         }
-        if (this.want && !this.suspended) setTimeout(() => this._startOne(), IS_IOS ? 150 : 250);
+        if (this.want && !this.suspended) setTimeout(() => this._startOne(), (this.errStreak ? 600 * this.errStreak : (IS_IOS ? 150 : 250)));
         else this.onState(this.want ? 'paused' : 'off');
       };
       try { r.start(); }

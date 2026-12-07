@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b0d10">
 <meta name="apple-mobile-web-app-title" content="Суфлер">
 <title>Аудіо-суфлер</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 
@@ -107,6 +107,7 @@
 
   <div id="lastPrompt" class="lastprompt"></div>
   <div id="heard" class="heard"></div>
+  <div id="diag" class="diag"></div>
   <div id="recError" class="warn hidden"></div>
 
   <div id="devBox" class="dev hidden">
@@ -137,8 +138,9 @@
   <p id="tapReason" class="hint"></p>
 </div>
 
-<script src="tracker.js"></script>
-<script src="speech.js"></script>
-<script src="app.js"></script>
+<script src="tracker.js?v=2"></script>
+<script>if (/[?&]fakesr=1/.test(location.search)) document.write('<script src="fake-sr.js"><\/script>');</script>
+<script src="speech.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
